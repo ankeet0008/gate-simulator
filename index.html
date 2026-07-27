@@ -1,0 +1,1080 @@
+<!DOCTYPE html>
+<html class="dark" lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>LOGIC_BLUEPRINT_REV_A | SIMULATOR</title>
+<meta name="description" content="Interactive logic gate simulator — AND, OR, XOR, NAND, NOR, XNOR, NOT. Monochrome blueprint aesthetic with GSAP-powered live animations."/>
+
+<!-- Tailwind CSS -->
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<!-- GSAP 3 -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
+<!-- Fonts -->
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Archivo+Narrow:wght@600;700&family=Hanken+Grotesk:wght@400&display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet"/>
+
+<script id="tailwind-config">
+tailwind.config = {
+  darkMode: "class",
+  theme: {
+    extend: {
+      colors: {
+        "surface-variant":"#111111","on-surface":"#ffffff","background":"#000000",
+        "secondary":"#ffffff","outline":"#ffffff","outline-variant":"#333333",
+        "surface-container":"#000000","on-surface-variant":"#ffffff"
+      },
+      spacing: {
+        "gutter":"16px","grid-unit":"8px","major-grid":"64px",
+        "title-block-width":"320px","margin":"24px"
+      },
+      fontFamily: {
+        "label-mono":["JetBrains Mono"],"data-table":["JetBrains Mono"],
+        "headline-lg":["Archivo Narrow"],"body-md":["Hanken Grotesk"]
+      },
+      fontSize: {
+        "label-mono":["11px",{lineHeight:"14px",letterSpacing:"0.1em",fontWeight:"500"}],
+        "data-table":["11px",{lineHeight:"16px",fontWeight:"400"}],
+        "headline-lg":["28px",{lineHeight:"36px",letterSpacing:"0.15em",fontWeight:"700"}]
+      }
+    }
+  }
+}
+</script>
+
+<style>
+/* ── Base ──────────────────────────────────────── */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  background: #000;
+  color: #fff;
+  font-family: 'Hanken Grotesk', sans-serif;
+  overflow: hidden;
+  cursor: crosshair;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* ── Typography helpers ────────────────────────── */
+.mono   { font-family: 'JetBrains Mono', monospace; }
+.narrow { font-family: 'Archivo Narrow', sans-serif; }
+
+/* ── Stamp ─────────────────────────────────────── */
+.stamp {
+  border: 1px solid #fff;
+  padding: 2px 7px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 9px;
+  display: inline-block;
+}
+
+/* ── Thin border utility ───────────────────────── */
+.thin-border { border: 1px solid #fff; }
+
+/* ── Vertical gate labels ──────────────────────── */
+.vert-text {
+  writing-mode: vertical-rl;
+  text-orientation: mixed;
+  transform: rotate(-180deg);
+  white-space: nowrap;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  background: none;
+  border: none;
+  color: #fff;
+  cursor: pointer;
+  padding: 0;
+}
+
+/* ── Wire pulse particle ───────────────────────── */
+.wp {
+  position: absolute;
+  width: 4px;
+  height: 4px;
+  background: #fff;
+  top: 50%;
+  left: 0;
+  transform: translateY(-50%);
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* ── Material symbols ──────────────────────────── */
+.material-symbols-outlined {
+  font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 20;
+  display: block;
+}
+
+/* ── Control button ────────────────────────────── */
+.ctrl-btn {
+  background: none;
+  border: none;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  padding: 0;
+}
+.ctrl-box {
+  width: 40px;
+  height: 40px;
+  border: 1px solid #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* ── Truth table ───────────────────────────────── */
+#tt-table { border-collapse: collapse; width: 100%; }
+#tt-table th { font-weight: 400; padding: 8px 6px 4px; }
+#tt-table td { padding: 5px 6px; }
+#tt-table tbody tr { border-top: 1px solid rgba(255,255,255,0.2); }
+#tt-table tbody tr.tt-active { border-top-color: rgba(255,255,255,0.8); }
+
+/* ── Footer ────────────────────────────────────── */
+#footer-block {
+  position: fixed; bottom: 0; right: 0; z-index: 50;
+  width: 320px;
+  background: #000;
+  border: 1px solid #fff;
+  border-right: none;
+  border-bottom: none;
+}
+.footer-row { display: flex; border-bottom: 1px solid #fff; }
+.footer-cell { padding: 10px 12px; display: flex; flex-direction: column; }
+.footer-cell + .footer-cell { border-left: 1px solid #fff; }
+.footer-lbl { font-size: 8px; opacity: 0.5; letter-spacing: 0.12em; text-transform: uppercase; }
+.footer-val { font-size: 11px; font-weight: 500; letter-spacing: 0.05em; margin-top: 3px; }
+
+/* ── Scanline overlay (subtle) ─────────────────── */
+body::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  background: repeating-linear-gradient(
+    0deg,
+    transparent,
+    transparent 3px,
+    rgba(0,0,0,0.04) 3px,
+    rgba(0,0,0,0.04) 4px
+  );
+  pointer-events: none;
+  z-index: 999;
+}
+</style>
+</head>
+<body>
+
+<!-- ═══════════════════════════════════════════════════════════
+     FLOATING TITLE — top-left
+═══════════════════════════════════════════════════════════ -->
+<div id="hdr" style="position:fixed;top:24px;left:40px;z-index:50;display:flex;align-items:baseline;gap:14px;">
+  <h1 id="hdr-title" class="narrow" style="font-size:28px;line-height:36px;letter-spacing:0.15em;font-weight:700;">
+    LOGIC_BLUEPRINT_REV_A
+  </h1>
+  <span class="stamp">PROTOTYPE</span>
+</div>
+
+<!-- ═══════════════════════════════════════════════════════════
+     TOP RIGHT CONTROLS
+═══════════════════════════════════════════════════════════ -->
+<div id="top-right" style="position:fixed;top:24px;right:24px;z-index:50;display:flex;align-items:center;gap:20px;">
+  <span id="test-badge" class="mono" style="font-size:9px;letter-spacing:0.1em;opacity:0;"></span>
+  <button id="btn-dl" style="background:none;border:none;cursor:pointer;opacity:0.35;color:#fff;" title="Export SVG">
+    <span class="material-symbols-outlined" style="font-size:20px;">download</span>
+  </button>
+  <button style="background:none;border:none;cursor:pointer;opacity:0.35;color:#fff;" title="Settings">
+    <span class="material-symbols-outlined" style="font-size:20px;">settings</span>
+  </button>
+</div>
+
+<!-- ═══════════════════════════════════════════════════════════
+     LEFT SIDEBAR — tools + vertical gate selector
+═══════════════════════════════════════════════════════════ -->
+<aside id="sidebar" style="position:fixed;left:0;top:0;height:100%;width:24px;display:flex;flex-direction:column;padding-top:128px;z-index:40;">
+  <!-- Tool icons -->
+  <div style="display:flex;flex-direction:column;align-items:center;gap:16px;margin-bottom:40px;">
+    <button id="tool-schema" title="Schematic"
+      style="background:none;border:none;cursor:pointer;color:#fff;width:32px;height:32px;display:flex;align-items:center;justify-content:center;opacity:1;">
+      <span class="material-symbols-outlined" style="font-size:20px;">schema</span>
+    </button>
+    <button id="tool-table" title="Truth Table"
+      style="background:none;border:none;cursor:pointer;color:#fff;width:32px;height:32px;display:flex;align-items:center;justify-content:center;opacity:0.35;">
+      <span class="material-symbols-outlined" style="font-size:20px;">table_chart</span>
+    </button>
+    <button id="tool-tests" title="Self-Tests"
+      style="background:none;border:none;cursor:pointer;color:#fff;width:32px;height:32px;display:flex;align-items:center;justify-content:center;opacity:0.35;">
+      <span class="material-symbols-outlined" style="font-size:20px;">verified</span>
+    </button>
+  </div>
+
+  <!-- Separator line -->
+  <div style="width:1px;height:48px;background:#fff;margin:0 auto 16px;opacity:0.5;"></div>
+
+  <!-- Gate selector — vertical buttons -->
+  <div id="gate-sel" style="display:flex;flex-direction:column;align-items:center;gap:20px;"></div>
+</aside>
+
+<!-- ═══════════════════════════════════════════════════════════
+     MAIN CANVAS
+═══════════════════════════════════════════════════════════ -->
+<main id="main-canvas" style="width:100%;height:100vh;position:relative;display:flex;align-items:center;justify-content:center;">
+
+  <!-- ── SCHEMATIC VIEW ──────────────────────────────── -->
+  <div id="view-schematic" style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;position:relative;">
+
+    <!-- Tech labels top-left -->
+    <div id="tech-labels" class="mono"
+         style="position:absolute;top:90px;left:40px;font-size:9px;letter-spacing:0.1em;color:#fff;">
+      <div style="opacity:0.5;margin-bottom:4px;">REF_VOLTAGE: +5.00V [NOM]</div>
+      <div style="opacity:0.5;margin-bottom:4px;">GND_LEVEL: 0.00V</div>
+      <div id="lbl-clk">CLOCK_SRC: 10.0MHz_EXT</div>
+    </div>
+
+    <!-- Gate info labels top-right of schematic -->
+    <div style="position:absolute;top:90px;right:340px;text-align:right;color:#fff;" class="mono">
+      <div id="lbl-expr" style="font-size:9px;letter-spacing:0.1em;margin-bottom:4px;color:#fff;">EXPR: A · B</div>
+      <div id="lbl-ic"   style="font-size:9px;letter-spacing:0.1em;opacity:0.5;color:#fff;">IC_REF: SN74LS08N</div>
+    </div>
+
+    <!-- ════════════════════════════════════════
+         SCHEMATIC STAGE — 800×480 container
+    ════════════════════════════════════════ -->
+    <div id="stage" style="position:relative;width:800px;height:480px;">
+
+      <!-- ── INPUT A ROW ── -->
+      <div id="row-a" style="position:absolute;top:184px;left:0;display:flex;align-items:center;">
+        <span id="lbl-pin1" class="mono"
+          style="font-size:11px;font-weight:500;letter-spacing:0.1em;min-width:72px;text-align:right;margin-right:16px;">
+          P1_IN_A
+        </span>
+        <!-- Pre-switch wire -->
+        <div id="wire-a-pre" style="position:relative;width:80px;height:2px;background:rgba(255,255,255,0.18);">
+          <div class="wp" id="wp-ap1"></div>
+          <div class="wp" id="wp-ap2"></div>
+        </div>
+        <!-- Switch A -->
+        <div id="switch-a" tabindex="0" role="switch" aria-checked="false" aria-label="Input A"
+          style="margin:0 10px;display:flex;flex-direction:column;align-items:center;cursor:pointer;">
+          <svg id="svg-sw-a" width="40" height="32" viewBox="0 0 40 32">
+            <line id="sw-a-L" x1="0"  y1="16" x2="16" y2="16" stroke="white" stroke-width="1.5" opacity="0.4"/>
+            <line id="sw-a-R" x1="26" y1="16" x2="40" y2="16" stroke="white" stroke-width="1.5" opacity="0.4"/>
+            <line id="sw-a-B" x1="16" y1="16" x2="26" y2="8"  stroke="white" stroke-width="2"   opacity="0.4"/>
+          </svg>
+          <span id="lbl-a-st" class="mono" style="font-size:9px;margin-top:4px;opacity:0.35;letter-spacing:0.08em;">LOW</span>
+        </div>
+        <!-- Post-switch wire -->
+        <div id="wire-a-post" style="position:relative;width:83px;height:2px;background:rgba(255,255,255,0.18);">
+          <div class="wp" id="wp-ap3"></div>
+          <div class="wp" id="wp-ap4"></div>
+        </div>
+      </div>
+
+      <!-- ── INPUT B ROW ── -->
+      <div id="row-b" style="position:absolute;top:248px;left:0;display:flex;align-items:center;">
+        <span id="lbl-pin2" class="mono"
+          style="font-size:11px;font-weight:500;letter-spacing:0.1em;min-width:72px;text-align:right;margin-right:16px;opacity:0.55;">
+          P2_IN_B
+        </span>
+        <!-- Pre-switch wire -->
+        <div id="wire-b-pre" style="position:relative;width:80px;height:2px;background:rgba(255,255,255,0.18);">
+          <div class="wp" id="wp-bp1"></div>
+          <div class="wp" id="wp-bp2"></div>
+        </div>
+        <!-- Switch B -->
+        <div id="switch-b" tabindex="0" role="switch" aria-checked="false" aria-label="Input B"
+          style="margin:0 10px;display:flex;flex-direction:column;align-items:center;cursor:pointer;">
+          <svg id="svg-sw-b" width="40" height="32" viewBox="0 0 40 32">
+            <line id="sw-b-L" x1="0"  y1="16" x2="16" y2="16" stroke="white" stroke-width="1.5" opacity="0.4"/>
+            <line id="sw-b-R" x1="26" y1="16" x2="40" y2="16" stroke="white" stroke-width="1.5" opacity="0.4"/>
+            <line id="sw-b-B" x1="16" y1="16" x2="26" y2="8"  stroke="white" stroke-width="2"   opacity="0.4"/>
+          </svg>
+          <span id="lbl-b-st" class="mono" style="font-size:9px;margin-top:4px;opacity:0.35;letter-spacing:0.08em;">LOW</span>
+        </div>
+        <!-- Post-switch wire -->
+        <div id="wire-b-post" style="position:relative;width:83px;height:2px;background:rgba(255,255,255,0.18);">
+          <div class="wp" id="wp-bp3"></div>
+          <div class="wp" id="wp-bp4"></div>
+        </div>
+      </div>
+
+      <!-- ── GATE SVG ── (left=315, top=120) -->
+      <div id="gate-wrap" style="position:absolute;left:315px;top:120px;">
+        <svg id="schematic-svg" width="120" height="220" viewBox="0 0 120 220"
+             xmlns="http://www.w3.org/2000/svg" aria-label="Gate schematic symbol">
+        </svg>
+      </div>
+
+      <!-- ── OUTPUT ROW ── (starts after gate right edge: 315+120=435) -->
+      <div id="row-out" style="position:absolute;top:214px;left:435px;display:flex;align-items:center;">
+        <div id="wire-out" style="position:relative;width:88px;height:2px;background:rgba(255,255,255,0.18);">
+          <div class="wp" id="wp-o1"></div>
+          <div class="wp" id="wp-o2"></div>
+          <div class="wp" id="wp-o3"></div>
+        </div>
+        <!-- Output indicator -->
+        <div style="margin-left:20px;display:flex;flex-direction:column;align-items:center;">
+          <div id="out-circle"
+            style="width:40px;height:40px;border:1px solid #fff;border-radius:50%;display:flex;align-items:center;justify-content:center;opacity:0.35;">
+            <span id="out-val" class="mono" style="font-size:13px;font-weight:500;">0</span>
+          </div>
+          <span id="out-lbl" class="mono" style="font-size:9px;letter-spacing:0.1em;margin-top:8px;opacity:0.5;">OUT_V0</span>
+        </div>
+      </div>
+
+    </div><!-- #stage -->
+
+    <!-- ── TRUTH TABLE PLATE — bottom left ── -->
+    <div id="tt-plate" style="position:absolute;bottom:80px;left:40px;width:215px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:7px;">
+        <span id="tt-ref" class="mono" style="font-size:9px;letter-spacing:0.1em;opacity:0.5;">LOGIC_MATRIX_74LS08</span>
+        <span class="mono" style="font-size:8px;opacity:0.7;">v.01</span>
+      </div>
+      <table id="tt-table" class="mono" style="font-size:11px;border-top:1px solid rgba(255,255,255,0.6);">
+        <thead id="tt-head"></thead>
+        <tbody id="tt-body"></tbody>
+      </table>
+    </div>
+
+  </div><!-- #view-schematic -->
+
+  <!-- ── SIMULATION CONTROLS — right side ── -->
+  <div id="sim-ctrl" style="position:fixed;right:24px;top:50%;transform:translateY(-50%);display:flex;flex-direction:column;gap:28px;z-index:40;">
+    <div style="display:flex;flex-direction:column;gap:22px;">
+
+      <button id="btn-run" class="ctrl-btn">
+        <span id="run-lbl" class="mono" style="font-size:9px;letter-spacing:0.1em;opacity:0.35;">EXECUTE_STEP</span>
+        <div id="run-box" class="ctrl-box">
+          <span id="run-icon" class="material-symbols-outlined" style="font-size:18px;">play_arrow</span>
+        </div>
+      </button>
+
+      <button id="btn-reset" class="ctrl-btn">
+        <span class="mono" id="reset-lbl" style="font-size:9px;letter-spacing:0.1em;opacity:0.35;">RESET_NODES</span>
+        <div id="reset-box" class="ctrl-box">
+          <span class="material-symbols-outlined" style="font-size:18px;">restart_alt</span>
+        </div>
+      </button>
+
+    </div>
+    <!-- IC stamp -->
+    <div id="stamp-ic" class="stamp" style="align-self:flex-end;margin-top:8px;">SN74LS08N</div>
+  </div>
+
+  <!-- ── FOOTER TITLE BLOCK ── -->
+  <div id="footer-block">
+    <div class="footer-row">
+      <div class="footer-cell" style="flex:1;">
+        <span class="footer-lbl mono">Drawing Number</span>
+        <span id="ftr-drw" class="footer-val mono">8821-AND_REV_A</span>
+      </div>
+      <div class="footer-cell" style="width:80px;">
+        <span class="footer-lbl mono">Sheet</span>
+        <span class="footer-val mono">01 / 01</span>
+      </div>
+    </div>
+    <div class="footer-row" style="border-bottom:1px solid #fff;">
+      <div class="footer-cell" style="flex:1;">
+        <span class="footer-lbl mono">Component Nomenclature</span>
+        <span id="ftr-title" class="footer-val mono">QUAD 2-INPUT POSITIVE-AND GATES</span>
+      </div>
+    </div>
+    <div style="display:flex;justify-content:space-between;align-items:center;padding:0 12px;height:36px;">
+      <span class="mono" style="font-size:8px;opacity:0.4;letter-spacing:0.1em;">SCALE: NTS</span>
+      <span class="mono" style="font-size:8px;opacity:0.4;letter-spacing:0.1em;">DATE: 12-OCT-1974</span>
+    </div>
+  </div>
+
+</main>
+
+<!-- ═══════════════════════════════════════════════════════════
+     JAVASCRIPT — TypeScript logic + GSAP animations
+═══════════════════════════════════════════════════════════ -->
+<script type="module">
+
+// ════════════════════════════════════════════════════════════════
+//  GATE LOGIC  (gates.ts compiled — ES2020)
+//  type Bit = boolean
+// ════════════════════════════════════════════════════════════════
+
+const AND  = (a, b) => a && b;
+const OR   = (a, b) => a || b;
+const XOR  = (a, b) => a !== b;
+const NAND = (a, b) => !(a && b);
+const NOR  = (a, b) => !(a || b);
+const XNOR = (a, b) => a === b;
+const NOT  = (a)    => !a;
+
+const GATE_REGISTRY = {
+  AND:  { name:"AND",  inputs:2, fn:(a,b=false)=>AND(a,b),
+    expression:"A · B",  ic:"SN74LS08N", drw:"8821-AND_REV_A",
+    title:"QUAD 2-INPUT POSITIVE-AND GATES",
+    desc:"Output HIGH only when BOTH inputs are HIGH" },
+  OR:   { name:"OR",   inputs:2, fn:(a,b=false)=>OR(a,b),
+    expression:"A + B",  ic:"SN74LS32N", drw:"8821-OR_REV_A",
+    title:"QUAD 2-INPUT POSITIVE-OR GATES",
+    desc:"Output HIGH when AT LEAST ONE input is HIGH" },
+  XOR:  { name:"XOR",  inputs:2, fn:(a,b=false)=>XOR(a,b),
+    expression:"A ⊕ B",  ic:"SN74LS86N", drw:"8821-XOR_REV_A",
+    title:"QUAD 2-INPUT EXCLUSIVE-OR GATES",
+    desc:"Output HIGH when inputs are DIFFERENT" },
+  NAND: { name:"NAND", inputs:2, fn:(a,b=false)=>NAND(a,b),
+    expression:"¬(A·B)", ic:"SN74LS00N", drw:"8821-NAND_REV_A",
+    title:"QUAD 2-INPUT POSITIVE-NAND GATES",
+    desc:"Output LOW only when BOTH inputs are HIGH" },
+  NOR:  { name:"NOR",  inputs:2, fn:(a,b=false)=>NOR(a,b),
+    expression:"¬(A+B)", ic:"SN74LS02N", drw:"8821-NOR_REV_A",
+    title:"QUAD 2-INPUT POSITIVE-NOR GATES",
+    desc:"Output HIGH only when BOTH inputs are LOW" },
+  XNOR: { name:"XNOR", inputs:2, fn:(a,b=false)=>XNOR(a,b),
+    expression:"¬(A⊕B)", ic:"SN74LS266N", drw:"8821-XNOR_REV_A",
+    title:"QUAD 2-INPUT EXCLUSIVE-NOR GATES",
+    desc:"Output HIGH when inputs are EQUAL" },
+  NOT:  { name:"NOT",  inputs:1, fn:(a)=>NOT(a),
+    expression:"¬A",     ic:"SN74LS04N", drw:"8821-NOT_REV_A",
+    title:"HEX INVERTERS",
+    desc:"Output is the logical complement of the input" },
+};
+
+function evaluateGate(name, a, b=false) {
+  const g = GATE_REGISTRY[name];
+  if (!g) throw new Error(`Unknown gate: ${name}`);
+  return g.inputs === 1 ? g.fn(a) : g.fn(a, b);
+}
+
+function truthTable(name) {
+  const g = GATE_REGISTRY[name];
+  if (g.inputs === 1) return [
+    { a:false, b:undefined, out:g.fn(false) },
+    { a:true,  b:undefined, out:g.fn(true)  },
+  ];
+  return [[false,false],[false,true],[true,false],[true,true]]
+    .map(([a,b]) => ({ a, b, out: g.fn(a,b) }));
+}
+
+// ════════════════════════════════════════════════════════════════
+//  SELF-TESTS  (selftest.ts compiled)
+//  Ground-truth tables hand-verified before implementation.
+// ════════════════════════════════════════════════════════════════
+
+const EXPECTED = {
+  AND:  [[false,false,false],[false,true,false],[true,false,false],[true,true,true]],
+  OR:   [[false,false,false],[false,true,true ],[true,false,true ],[true,true,true]],
+  XOR:  [[false,false,false],[false,true,true ],[true,false,true ],[true,true,false]],
+  NAND: [[false,false,true ],[false,true,true ],[true,false,true ],[true,true,false]],
+  NOR:  [[false,false,true ],[false,true,false],[true,false,false],[true,true,false]],
+  XNOR: [[false,false,true ],[false,true,false],[true,false,false],[true,true,true ]],
+  NOT:  [[false,undefined,true],[true,undefined,false]],
+};
+
+function runSelfTests() {
+  const results = [];
+  for (const [gn, rows] of Object.entries(EXPECTED)) {
+    for (const [a, b, expected] of rows) {
+      const actual = evaluateGate(gn, a, b ?? false);
+      results.push({ gate:gn, a, b, expected, actual, pass: actual === expected });
+    }
+  }
+  const passed = results.filter(r => r.pass).length;
+  return { passed, failed: results.length - passed, results };
+}
+
+// ════════════════════════════════════════════════════════════════
+//  SVG SCHEMATIC  (schematic.ts compiled — monochrome style)
+//  All gate symbols: viewBox="0 0 120 220", white on black.
+//  Layout constants:
+//    Gate top=120. Input A at SVG y=80 → abs y=200 → row top=184.
+//    Input B at SVG y=140 → abs y=260 → row top=248 (center=264).
+//    Gate output at SVG y=110 → abs y=230 → row top=214 (center=230).
+//    Wire total left→gate: 72+16+80+60+83 = 311≈315px.
+// ════════════════════════════════════════════════════════════════
+
+const NSV = "http://www.w3.org/2000/svg";
+
+function $svg(tag, attrs) {
+  const e = document.createElementNS(NSV, tag);
+  for (const [k,v] of Object.entries(attrs)) e.setAttribute(k, String(v));
+  return e;
+}
+
+// Wire opacity: 1=hot, 0.25=cold
+const wo = (hot) => hot ? 1 : 0.25;
+
+function gline(x1,y1,x2,y2,opacity=1) {
+  return $svg('line', { x1,y1,x2,y2, stroke:'white', 'stroke-width':1.5,
+    'stroke-linecap':'square', opacity });
+}
+
+function gbubble(cx, cy, r=8) {
+  // Inversion bubble: black fill, white stroke
+  return $svg('circle', { cx, cy, r, fill:'#000', stroke:'white', 'stroke-width':1.5 });
+}
+
+function glabel(txt, x, y, size=18) {
+  const t = $svg('text', { x, y, fill:'white', 'font-size':size,
+    'font-family':'JetBrains Mono,monospace', 'font-weight':'400',
+    'dominant-baseline':'middle', 'text-anchor':'middle' });
+  t.textContent = txt;
+  return t;
+}
+
+// ── Gate body shapes (SVG paths) ──────────────────────────────
+// All use viewBox 0 0 120 220.
+// Body occupies approximately x=10-100, y=40-180.
+// Center: x≈55, y=110. Inputs at y=80 and y=140. Output at y=110.
+
+function drawAND(svg, a, b, out) {
+  // D-shape: flat left + semicircle right
+  svg.append($svg('path', { d:'M 15 46 L 52 46 A 54 54 0 0 1 52 174 L 15 174 Z',
+    fill:'#000', stroke:'white', 'stroke-width':1.5 }));
+  svg.append(glabel('&', 40, 112));
+  svg.append(gline(0, 80,  15, 80,  wo(a)));
+  svg.append(gline(0, 140, 15, 140, wo(b)));
+  svg.append(gline(106,110,120,110, wo(out)));
+}
+
+function drawOR(svg, a, b, out) {
+  // Shield/bullet with concave left side
+  svg.append($svg('path', { d:'M 8 46 Q 24 110 8 174 Q 58 174 104 110 Q 58 46 8 46 Z',
+    fill:'#000', stroke:'white', 'stroke-width':1.5 }));
+  svg.append(glabel('≥1', 57, 112, 13));
+  svg.append(gline(0, 80,  17, 80,  wo(a)));
+  svg.append(gline(0, 140, 17, 140, wo(b)));
+  svg.append(gline(104,110,120,110, wo(out)));
+}
+
+function drawXOR(svg, a, b, out) {
+  // Like OR with extra arc
+  svg.append($svg('path', { d:'M 18 46 Q 34 110 18 174 Q 68 174 114 110 Q 68 46 18 46 Z',
+    fill:'#000', stroke:'white', 'stroke-width':1.5 }));
+  svg.append($svg('path', { d:'M 8 46 Q 24 110 8 174',
+    fill:'none', stroke:'white', 'stroke-width':1.5 }));
+  svg.append(glabel('=1', 65, 112, 13));
+  svg.append(gline(0, 80,  22, 80,  wo(a)));
+  svg.append(gline(0, 140, 22, 140, wo(b)));
+  svg.append(gline(114,110,120,110, wo(out)));
+}
+
+function drawNOT(svg, a, out) {
+  // Triangle pointing right + inversion bubble
+  svg.append($svg('path', { d:'M 10 42 L 100 110 L 10 178 Z',
+    fill:'#000', stroke:'white', 'stroke-width':1.5 }));
+  svg.append(gbubble(109, 110));
+  svg.append(gline(0,   110,  10, 110, wo(a)));
+  svg.append(gline(117, 110, 120, 110, wo(out)));
+}
+
+function drawNAND(svg, a, b, out) {
+  // AND body + bubble
+  svg.append($svg('path', { d:'M 15 46 L 48 46 A 50 50 0 0 1 48 174 L 15 174 Z',
+    fill:'#000', stroke:'white', 'stroke-width':1.5 }));
+  svg.append(gbubble(106, 110));
+  svg.append(glabel('&', 37, 112));
+  svg.append(gline(0, 80,  15, 80,  wo(a)));
+  svg.append(gline(0, 140, 15, 140, wo(b)));
+  svg.append(gline(114,110,120,110, wo(out)));
+}
+
+function drawNOR(svg, a, b, out) {
+  // OR body + bubble
+  svg.append($svg('path', { d:'M 5 46 Q 20 110 5 174 Q 50 174 90 110 Q 50 46 5 46 Z',
+    fill:'#000', stroke:'white', 'stroke-width':1.5 }));
+  svg.append(gbubble(98, 110));
+  svg.append(glabel('≥1', 48, 112, 11));
+  svg.append(gline(0, 80,  13, 80,  wo(a)));
+  svg.append(gline(0, 140, 13, 140, wo(b)));
+  svg.append(gline(106,110,120,110, wo(out)));
+}
+
+function drawXNOR(svg, a, b, out) {
+  // XOR body + bubble
+  svg.append($svg('path', { d:'M 14 46 Q 30 110 14 174 Q 62 174 100 110 Q 62 46 14 46 Z',
+    fill:'#000', stroke:'white', 'stroke-width':1.5 }));
+  svg.append($svg('path', { d:'M 4 46 Q 20 110 4 174',
+    fill:'none', stroke:'white', 'stroke-width':1.5 }));
+  svg.append(gbubble(109, 110));
+  svg.append(glabel('=1', 57, 112, 11));
+  svg.append(gline(0, 80,  18, 80,  wo(a)));
+  svg.append(gline(0, 140, 18, 140, wo(b)));
+  svg.append(gline(117,110,120,110, wo(out)));
+}
+
+function drawGateSVG(svgEl, name, a, b, out) {
+  while (svgEl.lastChild) svgEl.removeChild(svgEl.lastChild);
+  switch (name) {
+    case 'AND':  drawAND(svgEl,a,b,out);  break;
+    case 'OR':   drawOR(svgEl,a,b,out);   break;
+    case 'XOR':  drawXOR(svgEl,a,b,out);  break;
+    case 'NOT':  drawNOT(svgEl,a,out);    break;
+    case 'NAND': drawNAND(svgEl,a,b,out); break;
+    case 'NOR':  drawNOR(svgEl,a,b,out);  break;
+    case 'XNOR': drawXNOR(svgEl,a,b,out); break;
+  }
+}
+
+// ════════════════════════════════════════════════════════════════
+//  GSAP — WIRE PULSE ANIMATIONS
+//  Each wire has 2-3 particle divs (.wp). GSAP timelines travel
+//  them from left to right, staggered, on repeat.
+// ════════════════════════════════════════════════════════════════
+
+const pulseTLs = {}; // wireId → array of GSAP Timelines
+
+function startPulse(wireId) {
+  stopPulse(wireId); // kill any existing
+  const wire = document.getElementById(wireId);
+  if (!wire) return;
+  const particles = [...wire.querySelectorAll('.wp')];
+  const w = wire.offsetWidth;
+
+  pulseTLs[wireId] = particles.map((p, i) => {
+    gsap.set(p, { x: 0, opacity: 0 });
+    const delay = i * (1.8 / particles.length);
+    const tl = gsap.timeline({ repeat: -1, delay });
+    tl.to(p, { opacity: 1, duration: 0.1, ease: 'none' })
+      .to(p, { x: w - 4, duration: 1.4, ease: 'none' }, 0)
+      .to(p, { opacity: 0, duration: 0.12, ease: 'none' }, '-=0.12')
+      .set(p, { x: 0, opacity: 0 });
+    return tl;
+  });
+}
+
+function stopPulse(wireId) {
+  if (pulseTLs[wireId]) {
+    pulseTLs[wireId].forEach(tl => tl.kill());
+    delete pulseTLs[wireId];
+  }
+  const wire = document.getElementById(wireId);
+  if (wire) {
+    wire.querySelectorAll('.wp').forEach(p => gsap.set(p, { x: 0, opacity: 0 }));
+  }
+}
+
+// Animate wire between hot (active) and cold (inactive) states
+function setWire(wireId, hot) {
+  const el = document.getElementById(wireId);
+  if (!el) return;
+  gsap.to(el, {
+    backgroundColor: hot ? 'rgba(255,255,255,1)' : 'rgba(255,255,255,0.18)',
+    duration: 0.3, ease: 'power2.inOut'
+  });
+  if (hot) startPulse(wireId);
+  else stopPulse(wireId);
+}
+
+// ════════════════════════════════════════════════════════════════
+//  GSAP — SWITCH BLADE ANIMATION
+//  Animates the SVG blade line's y2 attribute (open/closed).
+//  Open: y2=8 (angled up).  Closed: y2=16 (horizontal).
+// ════════════════════════════════════════════════════════════════
+
+function animateSwitch(which, closed) {
+  const prefix = which === 'a' ? 'sw-a' : 'sw-b';
+  const blade   = document.getElementById(`${prefix}-B`);
+  const lineL   = document.getElementById(`${prefix}-L`);
+  const lineR   = document.getElementById(`${prefix}-R`);
+  const lblEl   = document.getElementById(`lbl-${which}-st`);
+
+  // Blade snaps to closed or open with GSAP attr tween + elastic ease
+  gsap.to(blade, {
+    attr: { y2: closed ? 16 : 8 },
+    duration: 0.32,
+    ease: closed ? 'back.out(2.5)' : 'power2.out'
+  });
+
+  // All lines animate opacity
+  const opacity = closed ? 1 : 0.4;
+  gsap.to([blade, lineL, lineR], { opacity, duration: 0.25 });
+
+  // Label text + fade
+  if (lblEl) {
+    lblEl.textContent = closed ? 'HIGH' : 'LOW';
+    gsap.to(lblEl, { opacity: closed ? 1 : 0.35, duration: 0.2 });
+  }
+}
+
+// ════════════════════════════════════════════════════════════════
+//  GSAP — OUTPUT CIRCLE ANIMATION
+//  Pulse + scale when output goes HIGH. Dim when LOW.
+// ════════════════════════════════════════════════════════════════
+
+function animateOutput(on) {
+  const circle = document.getElementById('out-circle');
+  const valEl  = document.getElementById('out-val');
+  const lblEl  = document.getElementById('out-lbl');
+
+  // Update text immediately
+  valEl.textContent = on ? '1' : '0';
+  if (lblEl) lblEl.textContent = on ? 'OUT_V1' : 'OUT_V0';
+
+  if (on) {
+    gsap.killTweensOf(circle);
+    gsap.timeline()
+      .to(circle, { opacity: 1, scale: 1.2, duration: 0.18, ease: 'power2.out' })
+      .to(circle, { scale: 1,   duration: 0.35, ease: 'elastic.out(1, 0.55)' });
+    gsap.to(lblEl, { opacity: 1, duration: 0.2 });
+  } else {
+    gsap.to(circle, { opacity: 0.35, scale: 1, duration: 0.25 });
+    gsap.to(lblEl,  { opacity: 0.5,  duration: 0.2 });
+  }
+}
+
+// ════════════════════════════════════════════════════════════════
+//  GSAP — TRUTH TABLE
+//  Staggered row entries + GSAP opacity for active/inactive rows.
+// ════════════════════════════════════════════════════════════════
+
+function renderTruthTable(gateName, curA, curB) {
+  const def  = GATE_REGISTRY[gateName];
+  const rows = truthTable(gateName);
+
+  document.getElementById('tt-ref').textContent =
+    `LOGIC_MATRIX_${def.ic.replace('SN','').replace('N','')}`;
+
+  // Header
+  const head = document.getElementById('tt-head');
+  head.innerHTML = '';
+  const hr = document.createElement('tr');
+  hr.style.cssText = 'opacity:0.4;font-weight:400;';
+  hr.innerHTML = `
+    <th>A</th>
+    ${def.inputs===2 ? '<th>B</th>' : ''}
+    <th>Y</th>`;
+  head.appendChild(hr);
+
+  // Rows
+  const body = document.getElementById('tt-body');
+  body.innerHTML = '';
+  rows.forEach((row, i) => {
+    const isActive = row.a === curA && (def.inputs === 1 || row.b === curB);
+    const tr = document.createElement('tr');
+    tr.className = isActive ? 'tt-active' : '';
+    tr.style.cssText = `opacity:${isActive?1:0.35};font-weight:${isActive?'700':'400'};`;
+    tr.innerHTML = `
+      <td>${row.a?1:0}</td>
+      ${def.inputs===2 ? `<td>${row.b?1:0}</td>` : ''}
+      <td>${row.out?1:0}</td>`;
+    body.appendChild(tr);
+
+    // GSAP stagger entrance animation
+    gsap.from(tr, { opacity: 0, x: -6, duration: 0.28, delay: i * 0.05, ease: 'power2.out' });
+  });
+}
+
+// ════════════════════════════════════════════════════════════════
+//  STATE
+// ════════════════════════════════════════════════════════════════
+
+let state = { gate: 'AND', a: false, b: false, running: false };
+let simTimer = null;
+
+// ════════════════════════════════════════════════════════════════
+//  GATE SELECTOR SETUP — vertical labels in sidebar
+// ════════════════════════════════════════════════════════════════
+
+const $gSel = document.getElementById('gate-sel');
+for (const name of Object.keys(GATE_REGISTRY)) {
+  const btn = document.createElement('button');
+  btn.id = `gs-${name}`;
+  btn.className = 'vert-text';
+  btn.style.opacity = name === 'AND' ? '1' : '0.3';
+  btn.textContent = name;
+
+  btn.addEventListener('click', () => selectGate(name));
+  btn.addEventListener('mouseenter', () => {
+    if (state.gate !== name) gsap.to(btn, { opacity: 0.65, duration: 0.15 });
+  });
+  btn.addEventListener('mouseleave', () => {
+    if (state.gate !== name) gsap.to(btn, { opacity: 0.3, duration: 0.15 });
+  });
+  $gSel.appendChild(btn);
+}
+
+// ════════════════════════════════════════════════════════════════
+//  GATE SELECTION + GSAP TRANSITIONS
+// ════════════════════════════════════════════════════════════════
+
+function selectGate(name) {
+  if (state.running) {
+    // Stop auto-simulation on gate change
+    state.running = false;
+    clearInterval(simTimer);
+    document.getElementById('run-icon').textContent = 'play_arrow';
+    document.getElementById('run-lbl').textContent  = 'EXECUTE_STEP';
+    gsap.to('#run-box', { backgroundColor: 'transparent', duration: 0.2 });
+  }
+
+  state.gate = name;
+  state.a = false;
+  state.b = false;
+  const def = GATE_REGISTRY[name];
+
+  // ── Gate selector GSAP opacity transition ──
+  for (const gn of Object.keys(GATE_REGISTRY)) {
+    gsap.to(document.getElementById(`gs-${gn}`), {
+      opacity: gn === name ? 1 : 0.3, duration: 0.22
+    });
+  }
+
+  // ── Show / hide Input B row with GSAP ──
+  const rowB = document.getElementById('row-b');
+  const rowA = document.getElementById('row-a');
+
+  if (def.inputs === 1) {
+    // NOT gate: hide B row, center A row vertically (abs y=230 → top=214)
+    gsap.to(rowB, { autoAlpha: 0, y: -10, duration: 0.3, ease: 'power2.inOut',
+      onComplete: () => rowB.setAttribute('aria-hidden','true') });
+    gsap.to(rowA, { top: 214, duration: 0.35, ease: 'power2.inOut' });
+    // Disable B switch interaction
+    document.getElementById('switch-b').style.pointerEvents = 'none';
+  } else {
+    // 2-input gates: restore A to top=184
+    rowB.removeAttribute('aria-hidden');
+    gsap.to(rowB, { autoAlpha: 1, y: 0, duration: 0.3, ease: 'power2.inOut' });
+    gsap.to(rowA, { top: 184, duration: 0.35, ease: 'power2.inOut' });
+    document.getElementById('switch-b').style.pointerEvents = 'auto';
+  }
+
+  // ── Gate SVG GSAP crossfade ──
+  const svgEl = document.getElementById('schematic-svg');
+  gsap.timeline()
+    .to(svgEl, { opacity: 0, scale: 0.92, duration: 0.14, ease: 'power2.in' })
+    .call(() => drawGateSVG(svgEl, name, false, false, false))
+    .to(svgEl, { opacity: 1, scale: 1, duration: 0.22, ease: 'back.out(1.5)' });
+
+  // ── Reset switches (GSAP) ──
+  animateSwitch('a', false);
+  animateSwitch('b', false);
+
+  // ── Reset wires ──
+  for (const id of ['wire-a-pre','wire-a-post','wire-b-pre','wire-b-post','wire-out'])
+    setWire(id, false);
+
+  // ── Reset output ──
+  animateOutput(false);
+
+  // ── Update text labels ──
+  document.getElementById('lbl-expr').textContent  = `EXPR: ${def.expression}`;
+  document.getElementById('lbl-ic').textContent    = `IC_REF: ${def.ic}`;
+  document.getElementById('ftr-title').textContent = def.title;
+  document.getElementById('ftr-drw').textContent   = def.drw;
+  document.getElementById('stamp-ic').textContent  = def.ic;
+
+  // GSAP flash the footer when gate changes
+  gsap.fromTo('#footer-block', { borderColor:'rgba(255,255,255,0.9)' },
+    { borderColor:'rgba(255,255,255,1)', duration: 0.08 });
+
+  // ── Truth table ──
+  renderTruthTable(name, false, false);
+}
+
+// ════════════════════════════════════════════════════════════════
+//  RENDER — called on every state change
+// ════════════════════════════════════════════════════════════════
+
+function render() {
+  const { gate, a, b } = state;
+  const def  = GATE_REGISTRY[gate];
+  const bEff = def.inputs === 1 ? false : b;
+  const out  = evaluateGate(gate, a, bEff);
+
+  // Switches (GSAP blade animation)
+  animateSwitch('a', a);
+  animateSwitch('b', bEff);
+
+  // Wires (GSAP colour + pulse)
+  setWire('wire-a-pre',  a);
+  setWire('wire-a-post', a);
+  setWire('wire-b-pre',  bEff);
+  setWire('wire-b-post', bEff);
+  setWire('wire-out',    out);
+
+  // Output circle (GSAP pulse)
+  animateOutput(out);
+
+  // Gate SVG (redraw inline; no fade since render is fast)
+  drawGateSVG(document.getElementById('schematic-svg'), gate, a, bEff, out);
+
+  // Truth table (GSAP row transitions)
+  renderTruthTable(gate, a, bEff);
+}
+
+// ════════════════════════════════════════════════════════════════
+//  INPUT TOGGLE HANDLERS + GSAP PRESS FEEDBACK
+// ════════════════════════════════════════════════════════════════
+
+const $swA = document.getElementById('switch-a');
+const $swB = document.getElementById('switch-b');
+
+function pressEffect(el) {
+  gsap.timeline()
+    .to(el, { scale: 0.88, duration: 0.1, ease: 'power2.in' })
+    .to(el, { scale: 1,    duration: 0.25, ease: 'elastic.out(1, 0.5)' });
+}
+
+function toggleA() {
+  state.a = !state.a;
+  pressEffect($swA);
+  render();
+}
+function toggleB() {
+  if (GATE_REGISTRY[state.gate].inputs === 1) return;
+  state.b = !state.b;
+  pressEffect($swB);
+  render();
+}
+
+$swA.addEventListener('click', toggleA);
+$swB.addEventListener('click', toggleB);
+$swA.addEventListener('keydown', e => { if(e.key===' '||e.key==='Enter'){e.preventDefault();toggleA();} });
+$swB.addEventListener('keydown', e => { if(e.key===' '||e.key==='Enter'){e.preventDefault();toggleB();} });
+
+// ════════════════════════════════════════════════════════════════
+//  SIMULATION CONTROLS
+// ════════════════════════════════════════════════════════════════
+
+// GSAP hover on ctrl buttons
+['btn-run','btn-reset'].forEach(id => {
+  const btn = document.getElementById(id);
+  const box = document.getElementById(id === 'btn-run' ? 'run-box' : 'reset-box');
+  const lbl = document.getElementById(id === 'btn-run' ? 'run-lbl' : 'reset-lbl');
+  btn.addEventListener('mouseenter', () => {
+    gsap.to(box, { backgroundColor:'rgba(255,255,255,0.1)', duration: 0.15 });
+    gsap.to(lbl, { opacity: 1, duration: 0.15 });
+  });
+  btn.addEventListener('mouseleave', () => {
+    if (!(id==='btn-run' && state.running)) {
+      gsap.to(box, { backgroundColor:'transparent', duration: 0.15 });
+    }
+    gsap.to(lbl, { opacity: 0.35, duration: 0.15 });
+  });
+});
+
+// Run / Pause simulation
+document.getElementById('btn-run').addEventListener('click', () => {
+  state.running = !state.running;
+  const icon = document.getElementById('run-icon');
+  const lbl  = document.getElementById('run-lbl');
+
+  if (state.running) {
+    icon.textContent = 'pause';
+    lbl.textContent  = 'PAUSE_SIM';
+    gsap.to('#run-box', { backgroundColor:'rgba(255,255,255,0.12)', duration: 0.2 });
+
+    // Cycle inputs every 1 second using GSAP delayedCall chain
+    const def = GATE_REGISTRY[state.gate];
+    simTimer = setInterval(() => {
+      if (def.inputs === 1) {
+        state.a = !state.a;
+      } else {
+        // Cycle: 00→01→10→11→00
+        const v = ((state.a?1:0)*2 + (state.b?1:0) + 1) % 4;
+        state.a = !!(v & 2);
+        state.b = !!(v & 1);
+      }
+      render();
+    }, 1100);
+
+  } else {
+    icon.textContent = 'play_arrow';
+    lbl.textContent  = 'EXECUTE_STEP';
+    gsap.to('#run-box', { backgroundColor:'transparent', duration: 0.2 });
+    clearInterval(simTimer);
+  }
+});
+
+// Reset
+document.getElementById('btn-reset').addEventListener('click', () => {
+  state.running = false;
+  clearInterval(simTimer);
+  document.getElementById('run-icon').textContent = 'play_arrow';
+  document.getElementById('run-lbl').textContent  = 'EXECUTE_STEP';
+  gsap.to('#run-box', { backgroundColor:'transparent', duration: 0.15 });
+  state.a = false;
+  state.b = false;
+  render();
+  // GSAP flash reset button
+  gsap.fromTo('#reset-box', { borderColor:'rgba(255,255,255,0.3)' },
+    { borderColor:'#fff', duration:0.08, yoyo:true, repeat:3 });
+});
+
+// ════════════════════════════════════════════════════════════════
+//  EXPORT SVG
+// ════════════════════════════════════════════════════════════════
+
+document.getElementById('btn-dl').addEventListener('click', () => {
+  const svg = document.getElementById('schematic-svg');
+  const data = new XMLSerializer().serializeToString(svg);
+  const blob = new Blob([data], { type:'image/svg+xml' });
+  const url  = URL.createObjectURL(blob);
+  const a    = document.createElement('a');
+  a.href = url; a.download = `gate_${state.gate}.svg`;
+  a.click(); URL.revokeObjectURL(url);
+});
+
+// ════════════════════════════════════════════════════════════════
+//  DOWNLOAD / SETTINGS BUTTON HOVER (GSAP)
+// ════════════════════════════════════════════════════════════════
+['btn-dl'].forEach(id => {
+  const btn = document.getElementById(id);
+  btn.addEventListener('mouseenter', () => gsap.to(btn, {opacity: 1, duration: 0.15}));
+  btn.addEventListener('mouseleave', () => gsap.to(btn, {opacity: 0.35, duration: 0.15}));
+});
+
+// ════════════════════════════════════════════════════════════════
+//  BOOT — run tests, entrance animations, select initial gate
+// ════════════════════════════════════════════════════════════════
+
+// Self-tests
+const report = runSelfTests();
+const badge  = document.getElementById('test-badge');
+badge.textContent = `${report.passed}/${report.passed+report.failed} PASS`;
+badge.style.color = report.failed ? '#ff4444' : 'rgba(255,255,255,0.4)';
+
+// Log to console
+if (report.failed === 0) {
+  console.log(`%c✓ All ${report.passed} self-tests passed`, 'color:#00ff88;font-weight:bold');
+} else {
+  report.results.filter(r=>!r.pass).forEach(r =>
+    console.error(`FAIL: ${r.gate}(${+r.a},${r.b===undefined?'-':+r.b}) expected=${+r.expected} got=${+r.actual}`)
+  );
+}
+
+// ── GSAP entrance sequence ──────────────────────────────────────
+const enterTL = gsap.timeline({ defaults: { ease: 'power2.out' } });
+
+enterTL
+  // Header slides down
+  .from('#hdr', { y: -24, opacity: 0, duration: 0.5 }, 0)
+  // Sidebar fades in
+  .from('#sidebar', { x: -16, opacity: 0, duration: 0.5 }, 0.1)
+  // Top-right controls
+  .from('#top-right', { y: -16, opacity: 0, duration: 0.45 }, 0.15)
+  // Input rows slide in from left
+  .from('#row-a', { x: -24, opacity: 0, duration: 0.5 }, 0.25)
+  .from('#row-b', { x: -24, opacity: 0, duration: 0.5 }, 0.32)
+  // Gate SVG scales up
+  .from('#gate-wrap', { scale: 0.85, opacity: 0, duration: 0.45, ease:'back.out(1.8)' }, 0.35)
+  // Output row slides from right
+  .from('#row-out', { x: 20, opacity: 0, duration: 0.45 }, 0.42)
+  // Truth table plate slides up
+  .from('#tt-plate', { y: 16, opacity: 0, duration: 0.45 }, 0.48)
+  // Sim controls
+  .from('#sim-ctrl', { x: 16, opacity: 0, duration: 0.45 }, 0.3)
+  // Footer
+  .from('#footer-block', { y: 16, opacity: 0, duration: 0.4 }, 0.38)
+  // Test badge fade in
+  .to(badge, { opacity: 1, duration: 0.4 }, 0.55);
+
+// Initialize first gate after entrance begins
+gsap.delayedCall(0.3, () => selectGate('AND'));
+
+</script>
+</body>
+</html>
